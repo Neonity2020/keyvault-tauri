@@ -1,0 +1,28 @@
+[package]
+name = "keyvault-tauri"
+version = "0.2.0"
+description = "KeyVault — local OpenRouter API key manager (React + Tauri 2)"
+authors = ["KeyVault"]
+edition = "2021"
+
+[lib]
+name = "keyvault_tauri_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+aes-gcm = "0.10"
+pbkdf2 = "0.12"
+hmac = "0.12"
+sha2 = "0.10"
+rand = "0.8"
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
