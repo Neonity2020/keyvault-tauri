@@ -2,8 +2,9 @@
 
 桌面应用：React + TypeScript + Vite 前端，Rust（Tauri 2）后端负责加密保险库与存储。
 首版支持 **OpenRouter**。所有数据只保存在本机应用数据目录，不经过任何第三方服务器；
-唯一的网络请求是「测试连接」时由 Rust 后端直连 OpenRouter 的
-`GET https://openrouter.ai/api/v1/auth/key` 校验密钥。
+网络请求只有两种：密钥页「测试连接」由 Rust 后端直连 OpenRouter 的
+`GET https://openrouter.ai/api/v1/auth/key` 校验密钥；「Chat 测试」页用 Vercel AI SDK
+（`ai` + `@ai-sdk/openai-compatible`）以选中的已存 Key 流式调用模型，以真实对话验证 Key。
 
 > 上一版的纯浏览器实现保留在同级目录 `../api-key-manager-vanilla-backup/`。
 > 桌面版保险库与浏览器版 localStorage 是两份独立存储；两者之间用 JSON 导出/导入互通。
@@ -61,6 +62,10 @@ npm run tauri build      # 生成 .app 与 .dmg
 - **密钥管理**：增删改、复制副本、启用/停用、分组标签、备注；搜索、按标签筛选、多维排序
 - **安全展示**：默认掩码，点眼睛临时明文 10 秒自动遮蔽；一键复制完整 Key 或 `.env` 片段
 - **连接测试**：逐个/批量直连 OpenRouter，显示有效性、标签、用量、上限与剩余额度进度条
+- **Chat 测试**（顶栏「Chat 测试」页）：选择任意已存 Key（掩码显示；停用 Key 亦可测并会提示）、
+  模型列表从 OpenRouter 目录实时拉取（离线兜底内置清单）、系统提示词/温度/最大输出可调，
+  流式输出 Markdown 回复、显示 Tokens 用量、可随时停止；401/402/404/429 错误会转成中文提示。
+  该模块懒加载，密钥页主包不受 AI SDK 影响。已停用锁定时 Chat 组件卸载、对话历史清空
 - **导入**：KeyVault 备份 JSON（明文/加密）、普通 JSON 数组、`.env` 文件或粘贴文本，重复自动跳过
 - **导出**：加密备份（独立导出密码，WebCrypto 在前端完成）、明文 JSON、复制全部 `.env` 片段
 - **外观**：深/浅双主题跟随系统或手动切换；快捷键 `Ctrl/Cmd+K` 搜索、`Esc` 关弹窗
@@ -72,7 +77,8 @@ npm run tauri build      # 生成 .app 与 .dmg
 - 主密码**忘记不可找回**：请提前导出加密备份并单独保管密码。
 - 明文模式数据同样位于上述目录（`vault.json` 内含明文 `data` 字段），任何能读该目录的进程都能读取。
 - 解锁后的派生密钥与总数据只存在于 Rust 进程内存 Map 中，锁定会清零密钥字节并丢弃数据。
-- 「测试连接」是唯一外发内容：待测 API Key 发往 OpenRouter 官方接口（其正常鉴权方式）。
+- 对外发送只有两类：密钥页「测试连接」把待测 Key 发往 OpenRouter 官方鉴权接口；
+  Chat 测试以所选 Key + 模型向 OpenRouter 发起真实对话请求（流式，产生用量）。除此之外无任何外发。
 - 本地存储适合个人设备日常管理复用 Key，不是密码管理器等级方案；团队分发请用 OpenRouter
   的 Provisioning Key 按额度/模型白名单签发子密钥。切勿把真实密钥提交进 Git（`.gitignore` 已忽略
   构建产物，请勿把 `vault.json` 纳入版本库）。
@@ -100,9 +106,10 @@ api-key-manager/
 │   │   ├── api.ts            # 按环境选择适配器
 │   │   ├── tauriAdapter.ts   # Tauri IPC 适配器（invoke + dialog 插件）
 │   │   ├── browserAdapter.ts # 浏览器预览适配器（localStorage + WebCrypto）
+│   │   ├── chat.ts           # Vercel AI SDK 流式调用、模型目录、错误中文映射
 │   │   ├── importExport.ts   # JSON/.env 解析、加密备份加解密
 │   │   └── utils.ts
-│   ├── components/           # Gate / KeyCard / 各弹窗 / StatsBar / Toolbar
+│   ├── components/           # Gate / KeyCard / ChatBot / 各弹窗 / StatsBar / Toolbar
 │   └── styles.css
 ├── src-tauri/
 │   ├── Cargo.toml / build.rs / tauri.conf.json
@@ -119,6 +126,7 @@ api-key-manager/
 - `cargo check` 零警告；`cargo test` 3 个单元测试通过（AES-GCM 往返/错钥失败、OpenRouter 响应映射 200/401）
 - `npm run build`（tsc + vite）通过；发布二进制与 `.app`/`.dmg` 均构建成功，`.app` 实测可启动并创建应用数据目录
 - React 界面在浏览器适配器模式下用真实 Chrome 做过 16 项流程检查（建库/加密存储/锁定解锁/导入等）全部通过；Tauri 原生窗口内的手点连通性建议首次运行开发者确认一遍
+- Chat 页在真实 Chrome 中以虚构 Key 端到端验证：模型目录拉取、流式发送、OpenRouter 401 正确映射为中文横幅、切页签历史保留、无页面异常
 
 ## 后续路线（未实现）
 

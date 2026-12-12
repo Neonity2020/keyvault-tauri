@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, CheckCircle2, Download, Settings as Gear, KeyRound, Lock, Moon, Plus, Sun, Upload, X,
 } from 'lucide-react';
@@ -7,6 +7,8 @@ import StatsBar from './components/StatsBar';
 import Toolbar from './components/Toolbar';
 import type { SortKey } from './components/Toolbar';
 import KeyCard from './components/KeyCard';
+// Lazy: the AI SDK + markdown bundle chunk only loads on first visit to the chat tab.
+const ChatBot = lazy(() => import('./components/ChatBot'));
 import KeyEditorModal from './components/KeyEditorModal';
 import ImportModal from './components/ImportModal';
 import ExportModal from './components/ExportModal';
@@ -26,6 +28,8 @@ let toastSeq = 0;
 export default function App() {
   const [loading, setLoading] = useState(true);
   const [gate, setGate] = useState<GateState>('setup');
+  const [view, setView] = useState<'keys' | 'chat'>('keys');
+  const [chatVisited, setChatVisited] = useState(false);
   const [mode, setMode] = useState<VaultMode>('encrypted');
   const [keys, setKeys] = useState<KeyRecord[]>([]);
   const [settings, setSettings] = useState<VaultSettings>({ autoLockMinutes: 0 });
@@ -153,7 +157,7 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        if (gate === 'app') searchRef.current?.focus();
+        if (gate === 'app' && view === 'keys') searchRef.current?.focus();
       } else if (e.key === 'Escape') {
         if (confirmResolveRef.current) settleConfirm(false);
         else { setEditorOpen(false); setImportOpen(false); setExportOpen(false); setSettingsOpen(false); }
@@ -161,7 +165,7 @@ export default function App() {
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [gate, settleConfirm]);
+  }, [gate, view, settleConfirm]);
 
   /* ---------- gate actions ---------- */
   const doCreate = useCallback(async (password: string) => {
@@ -190,6 +194,7 @@ export default function App() {
     revealTimersRef.current.forEach((t) => clearTimeout(t));
     revealTimersRef.current.clear();
     await vaultAdapter.lock().catch(() => {});
+    setView('keys');
     setKeys([]);
     setRevealed(new Set());
     setGate('lock');
@@ -430,6 +435,16 @@ export default function App() {
               <p>OpenRouter · <span>{vaultAdapter.isTauri ? '桌面端' : '浏览器预览'} · {isPlain ? '本地明文' : '本地加密'}</span></p>
             </div>
           </div>
+          <div className="view-tabs" role="tablist" aria-label="视图切换">
+            <button type="button" role="tab" aria-selected={view === 'keys'}
+              className={'view-tab' + (view === 'keys' ? ' active' : '')} onClick={() => setView('keys')}>
+              密钥管理
+            </button>
+            <button type="button" role="tab" aria-selected={view === 'chat'}
+              className={'view-tab' + (view === 'chat' ? ' active' : '')} onClick={() => { setView('chat'); setChatVisited(true); }}>
+              Chat 测试
+            </button>
+          </div>
           <div className="topbar-actions">
             <button className="icon-btn" type="button" onClick={toggleTheme} title="切换深浅色" aria-label="切换深浅色">
               {theme === 'dark' ? <Sun /> : <Moon />}
@@ -447,7 +462,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="page">
+      <main className={view === 'chat' ? 'page page-chat' : 'page'}>
         {isPlain && (
           <div className="banner banner-warn">
             <AlertTriangle />
@@ -456,6 +471,7 @@ export default function App() {
           </div>
         )}
 
+        <div hidden={view !== 'keys'}>
         <StatsBar keys={keys} />
         <Toolbar search={search} onSearch={setSearch} sort={sort} onSort={setSort}
           onTestAll={() => void handleTestAll()} testingAll={testingAll}
@@ -507,6 +523,14 @@ export default function App() {
           「测试连接」由 Rust 后端直连 OpenRouter 的 <code>/auth/key</code> 接口校验密钥。
           复制并粘贴到代码中时，请不要把真实密钥提交进 Git 仓库。
         </footer>
+        </div>
+        {chatVisited && (
+          <div hidden={view !== 'chat'}>
+            <Suspense fallback={<p style={{ color: 'var(--ink-2)', padding: '24px 4px' }}>正在加载 Chat 测试模块…</p>}>
+              <ChatBot keys={keys} onGoToKeys={() => setView('keys')} />
+            </Suspense>
+          </div>
+        )}
       </main>
 
       {editorOpen && (
